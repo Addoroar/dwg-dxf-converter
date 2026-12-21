@@ -59,3 +59,16 @@ def test_output_flag_needs_single_input(sample_dxf, tmp_path):
     folder = _copies(sample_dxf, tmp_path, "a.dxf", "b.dxf")
     with pytest.raises(SystemExit):
         main([str(folder), "-o", str(tmp_path / "x.png")])
+
+
+def test_parallel_batch_with_failure(sample_dxf, tmp_path, capsys):
+    folder = _copies(sample_dxf, tmp_path, *[f"f{i}.dxf" for i in range(6)])
+    (folder / "bad.dwg").write_text("garbage")
+    assert main([str(folder), "-j", "3"]) == 1
+    assert len(list(folder.glob("*.png"))) == 6
+    assert "6 converted, 1 failed" in capsys.readouterr().err
+
+
+def test_jobs_must_be_positive(sample_dxf):
+    with pytest.raises(SystemExit):
+        main([str(sample_dxf), "-j", "0"])

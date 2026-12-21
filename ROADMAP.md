@@ -16,7 +16,7 @@ Each item is meant to be one small commit.
 ## Phase 2: DWG and batch
 - [x] DWG input via ODA File Converter, clear error if missing
 - [x] Multiple inputs: files, globs, folders, `--out-dir`
-- [ ] Parallel batch, per-file errors, summary, exit code
+- [x] Parallel batch, per-file errors, summary, exit code
 
 ## Phase 3: Render options
 - [ ] `--dpi` / `--width`, `--background`

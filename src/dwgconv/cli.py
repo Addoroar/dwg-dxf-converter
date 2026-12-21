@@ -1,6 +1,8 @@
 import argparse
 import glob
+import os
 import sys
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
 from . import __version__
@@ -26,8 +28,29 @@ def expand(patterns):
 
 
 def convert(path, fmt, out):
-    doc = load(path)
-    out.write_bytes(to_svg(doc).encode() if fmt == "svg" else to_raster(doc, fmt))
+    """Convert one file; returns an error message or None (never raises, so a batch keeps going)."""
+    try:
+        doc = load(path)
+        out.write_bytes(to_svg(doc).encode() if fmt == "svg" else to_raster(doc, fmt))
+    except Exception as e:
+        return str(e)
+
+
+def run(jobs, fmt, workers):
+    """Convert (src, out) pairs; yields (src, out, error) as each finishes."""
+    if workers == 1 or len(jobs) == 1:
+        for src, out in jobs:
+            yield src, out, convert(src, fmt, out)
+        return
+    # workers are recycled every 20 files so memory held by the renderer cannot pile up
+    with ProcessPoolExecutor(workers, max_tasks_per_child=20) as pool:
+        futures = {pool.submit(convert, src, fmt, out): (src, out) for src, out in jobs}
+        for fut in as_completed(futures):
+            src, out = futures[fut]
+            try:
+                yield src, out, fut.result()
+            except Exception as e:  # a worker that died (e.g. out of memory)
+                yield src, out, f"worker failed: {e}"
 
 
 def main(argv=None):
@@ -36,6 +59,7 @@ def main(argv=None):
     p.add_argument("-f", "--format", choices=FORMATS, help="output format (default: from -o, else png)")
     p.add_argument("-o", "--output", type=Path, help="output file (single input only)")
     p.add_argument("-d", "--out-dir", type=Path, help="output folder (default: next to each input)")
+    p.add_argument("-j", "--jobs", type=int, default=min(4, os.cpu_count() or 1), help="files converted in parallel (default: %(default)s)")
     p.add_argument("--version", action="version", version=__version__)
     a = p.parse_args(argv)
 
@@ -56,14 +80,17 @@ def main(argv=None):
     if a.out_dir:
         a.out_dir.mkdir(parents=True, exist_ok=True)
 
+    if a.jobs < 1:
+        p.error("--jobs must be at least 1")
     failed = 0
-    for src, out in jobs:
-        try:
-            convert(src, fmt, out)
-            print(out)
-        except Exception as e:  # one bad file must not stop the batch
+    for src, out, err in run(jobs, fmt, a.jobs):
+        if err:
             failed += 1
-            print(f"dwgconv: {src}: {e}", file=sys.stderr)
+            print(f"dwgconv: {src}: {err}", file=sys.stderr)
+        else:
+            print(out)
+    if len(jobs) > 1:
+        print(f"dwgconv: {len(jobs) - failed} converted, {failed} failed", file=sys.stderr)
     return 1 if failed else 0
 
 
