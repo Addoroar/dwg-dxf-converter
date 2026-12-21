@@ -6,8 +6,12 @@ from ezdxf.addons.drawing import Frontend, RenderContext, layout, pymupdf, svg
 from ezdxf.addons.drawing.config import BackgroundPolicy, Configuration
 from PIL import Image
 
+from .fonts import fall_back_to_sans, register_substitutes
+
 # white/black also recolour lines that would vanish on that ground; OFF leaves it transparent
 BACKGROUNDS = {"white": BackgroundPolicy.WHITE, "black": BackgroundPolicy.BLACK, "transparent": BackgroundPolicy.OFF}
+register_substitutes()
+fall_back_to_sans()
 MAX_WIDTH = 16000  # a 16000 x 11000 RGB pixmap is already ~0.5 GB
 
 
