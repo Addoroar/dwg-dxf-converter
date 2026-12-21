@@ -11,7 +11,7 @@ Each item is meant to be one small commit.
 - [x] Load DXF (tolerant of damaged files)
 - [x] Render to SVG
 - [x] Render to PNG and JPG
-- [ ] Minimal CLI: `dwgconv in.dxf -f png -o out.png`
+- [x] Minimal CLI: `dwgconv in.dxf -f png -o out.png`
 
 ## Phase 2: DWG and batch
 - [ ] DWG input via ODA File Converter, clear error if missing
