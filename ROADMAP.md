@@ -24,6 +24,10 @@ Each item is meant to be one small commit.
 - [x] `--layers` / `--hide-layers`, `--list-layers`
 - [x] Test and fix against real sample files (fonts and Greek text; see notes below)
 
+## Phase 3.5: CLI cleanup (before the GUI)
+- [x] Move the conversion pipeline out of cli.py into batch.py, so the GUI can reuse it
+- [ ] Switch the CLI from argparse to Typer (same flags and behaviour, easier to read)
+
 ## Phase 4: GUI (PySide6)
 - [ ] Window: add files/folder, choose format and options, convert
 - [ ] Preview pane with zoom and pan
