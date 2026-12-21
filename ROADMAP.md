@@ -14,7 +14,7 @@ Each item is meant to be one small commit.
 - [x] Minimal CLI: `dwgconv in.dxf -f png -o out.png`
 
 ## Phase 2: DWG and batch
-- [ ] DWG input via ODA File Converter, clear error if missing
+- [x] DWG input via ODA File Converter, clear error if missing
 - [ ] Multiple inputs: files, globs, folders, `--out-dir`
 - [ ] Parallel batch, per-file errors, summary, exit code
 
