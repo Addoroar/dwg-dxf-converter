@@ -98,3 +98,17 @@ def test_layout_flag(sheet_dxf):
     from PIL import Image
     assert main([str(sheet_dxf), "-l", "Sheet", "-w", "420"]) == 0
     assert Image.open(sheet_dxf.with_suffix(".png")).size == (420, 297)
+
+
+def test_list_layers(sample_dxf, capsys):
+    assert main([str(sample_dxf), "--list-layers"]) == 0
+    out = capsys.readouterr().out
+    assert "WALLS: 1 entities" in out and "0: 2 entities" in out
+    assert not sample_dxf.with_suffix(".png").exists()
+
+
+def test_layer_flags_and_warning(sample_dxf, capsys):
+    assert main([str(sample_dxf), "--hide-layers", "walls, ghost", "-f", "svg"]) == 0
+    svg = sample_dxf.with_suffix(".svg").read_text()
+    assert "#ff0000" not in svg  # WALLS is red and hidden
+    assert "no layer matches 'ghost'" in capsys.readouterr().err

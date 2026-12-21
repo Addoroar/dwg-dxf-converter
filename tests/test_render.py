@@ -4,7 +4,7 @@ import pytest
 from PIL import Image
 
 from dwgconv.load import load
-from dwgconv.render import to_raster, to_svg
+from dwgconv.render import to_raster, to_svg, unmatched_patterns
 
 
 def test_svg(sample_dxf):
@@ -68,3 +68,27 @@ def test_layout_errors(sheet_dxf):
         to_svg(doc, layout="nope")
     with pytest.raises(ValueError, match="empty"):
         to_svg(doc, layout="Blank")
+
+
+def _pixels(doc, **kw):
+    im = _img(to_raster(doc, "png", width=400, **kw)).convert("RGB")
+    raw = im.tobytes()
+    px = [tuple(raw[i:i + 3]) for i in range(0, len(raw), 3)]
+    red = sum(1 for r, g, b in px if r > 200 and g < 80 and b < 80)  # WALLS layer is red
+    dark = sum(1 for r, g, b in px if r < 60 and g < 60 and b < 60)  # circle and text on layer 0
+    return red, dark
+
+
+def test_layer_filters(sample_dxf):
+    doc = load(sample_dxf)
+    red, dark = _pixels(doc)
+    assert red and dark
+    assert _pixels(doc, hide_layers=["WALLS"])[0] == 0
+    assert _pixels(doc, hide_layers=["wal*"])[0] == 0  # wildcard, any case
+    r, d = _pixels(doc, layers=["walls"])
+    assert r and d == 0  # only the red layer is left
+    assert _pixels(doc, layers=["walls", "0"], hide_layers=["0"])[1] == 0  # hide wins over show
+
+
+def test_unmatched_patterns(sample_dxf):
+    assert unmatched_patterns(load(sample_dxf), ["WALLS", "nope", "x?"]) == ["nope", "x?"]

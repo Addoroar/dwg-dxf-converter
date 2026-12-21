@@ -21,7 +21,7 @@ Each item is meant to be one small commit.
 ## Phase 3: Render options
 - [x] `--dpi` / `--width`, `--background`
 - [x] `--layout`, `--list-layouts`
-- [ ] `--layers` / `--hide-layers`, `--list-layers`
+- [x] `--layers` / `--hide-layers`, `--list-layers`
 - [ ] Test and fix against real sample files
 
 ## Phase 4: GUI (PySide6)
