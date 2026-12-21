@@ -18,3 +18,44 @@ def test_format_from_output_name(sample_dxf, tmp_path):
 def test_bad_input_returns_error(tmp_path, capsys):
     assert main([str(tmp_path / "missing.dxf")]) == 1
     assert "missing.dxf" in capsys.readouterr().err
+
+
+def _copies(sample_dxf, tmp_path, *names):
+    folder = tmp_path / "in"
+    for n in names:
+        (folder / n).parent.mkdir(parents=True, exist_ok=True)
+        (folder / n).write_bytes(sample_dxf.read_bytes())
+    return folder
+
+
+def test_folder_recursive_with_out_dir(sample_dxf, tmp_path):
+    folder = _copies(sample_dxf, tmp_path, "a.dxf", "sub/b.DXF")
+    (folder / "notes.txt").write_text("ignored")
+    out = tmp_path / "out"
+    assert main([str(folder), "-d", str(out)]) == 0
+    assert sorted(f.name for f in out.iterdir()) == ["a.png", "b.png"]
+
+
+def test_glob(sample_dxf, tmp_path):
+    folder = _copies(sample_dxf, tmp_path, "a.dxf", "b.dxf", "c.dxf")
+    assert main([str(folder / "[ab].dxf"), "-f", "svg"]) == 0
+    assert sorted(f.name for f in folder.glob("*.svg")) == ["a.svg", "b.svg"]
+
+
+def test_one_bad_file_does_not_stop_batch(sample_dxf, tmp_path, capsys):
+    folder = _copies(sample_dxf, tmp_path, "good.dxf")
+    assert main([str(folder / "good.dxf"), str(folder / "missing.dxf")]) == 1
+    assert (folder / "good.png").exists()
+    assert "missing.dxf" in capsys.readouterr().err
+
+
+def test_same_output_name_is_refused(sample_dxf, tmp_path):
+    folder = _copies(sample_dxf, tmp_path, "a.dxf", "sub/a.dxf")
+    with pytest.raises(SystemExit):
+        main([str(folder), "-d", str(tmp_path / "out")])
+
+
+def test_output_flag_needs_single_input(sample_dxf, tmp_path):
+    folder = _copies(sample_dxf, tmp_path, "a.dxf", "b.dxf")
+    with pytest.raises(SystemExit):
+        main([str(folder), "-o", str(tmp_path / "x.png")])
