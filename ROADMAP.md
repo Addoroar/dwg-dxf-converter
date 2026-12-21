@@ -10,7 +10,7 @@ Each item is meant to be one small commit.
 ## Phase 1: Single DXF to SVG/PNG/JPG
 - [x] Load DXF (tolerant of damaged files)
 - [x] Render to SVG
-- [ ] Render to PNG and JPG
+- [x] Render to PNG and JPG
 - [ ] Minimal CLI: `dwgconv in.dxf -f png -o out.png`
 
 ## Phase 2: DWG and batch
