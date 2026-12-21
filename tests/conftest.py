@@ -13,3 +13,16 @@ def sample_dxf(tmp_path):
     path = tmp_path / "sample.dxf"
     doc.saveas(path)
     return path
+
+
+@pytest.fixture
+def sheet_dxf(sample_dxf, tmp_path):
+    """sample.dxf plus a 420x297 mm paper layout with content and an empty one."""
+    doc = ezdxf.readfile(sample_dxf)
+    sheet = doc.layouts.new("Sheet")
+    sheet.page_setup(size=(420, 297), margins=(0, 0, 0, 0), units="mm")
+    sheet.add_line((10, 10), (410, 287))
+    doc.layouts.new("Blank")
+    path = tmp_path / "sheet.dxf"
+    doc.saveas(path)
+    return path

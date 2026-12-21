@@ -85,3 +85,16 @@ def test_options_reach_the_renderer(sample_dxf):
 def test_bad_option_combinations(sample_dxf, args):
     with pytest.raises(SystemExit):
         main([str(sample_dxf), *args])
+
+
+def test_list_layouts(sheet_dxf, capsys):
+    assert main([str(sheet_dxf), "--list-layouts"]) == 0
+    out = capsys.readouterr().out
+    assert "Model: 3 entities" in out and "Sheet: 2 entities  420x297 mm" in out
+    assert not sheet_dxf.with_suffix(".png").exists()  # listing converts nothing
+
+
+def test_layout_flag(sheet_dxf):
+    from PIL import Image
+    assert main([str(sheet_dxf), "-l", "Sheet", "-w", "420"]) == 0
+    assert Image.open(sheet_dxf.with_suffix(".png")).size == (420, 297)

@@ -53,3 +53,18 @@ def test_dpi_scales_size(sample_dxf):
     small = Image.open(io.BytesIO(to_raster(doc, "png", dpi=50)))
     big = Image.open(io.BytesIO(to_raster(doc, "png", dpi=100)))
     assert big.width == pytest.approx(small.width * 2, abs=2)
+
+
+def test_paper_layout(sheet_dxf):
+    doc = load(sheet_dxf)
+    im = _img(to_raster(doc, "png", width=840, layout="sheet"))  # name matching ignores case
+    assert im.size == (840, 594)  # the 420 x 297 mm sheet, not the drawing's extents
+    assert _img(to_raster(doc, "png", width=840, layout="paper")).size == (840, 594)  # skips Blank
+
+
+def test_layout_errors(sheet_dxf):
+    doc = load(sheet_dxf)
+    with pytest.raises(ValueError, match="available: Model, Sheet|available: .*Sheet"):
+        to_svg(doc, layout="nope")
+    with pytest.raises(ValueError, match="empty"):
+        to_svg(doc, layout="Blank")

@@ -31,7 +31,7 @@ def convert(path, fmt, out, opts):
     """Convert one file; returns an error message or None (never raises, so a batch keeps going)."""
     try:
         doc = load(path)
-        data = to_svg(doc, opts["background"]).encode() if fmt == "svg" else to_raster(doc, fmt, **opts)
+        data = to_svg(doc, opts["background"], opts["layout"]).encode() if fmt == "svg" else to_raster(doc, fmt, **opts)
         out.write_bytes(data)
     except Exception as e:
         return str(e)
@@ -54,6 +54,23 @@ def run(jobs, fmt, workers, opts):
                 yield src, out, f"worker failed: {e}"
 
 
+def list_layouts(paths):
+    failed = 0
+    for src in paths:
+        try:
+            doc = load(src)
+        except Exception as e:
+            failed += 1
+            print(f"dwgconv: {src}: {e}", file=sys.stderr)
+            continue
+        print(src)
+        for name in doc.layouts.names_in_taborder():
+            lay = doc.layouts.get(name)
+            size = "" if lay.is_modelspace else f"  {lay.dxf.paper_width:g}x{lay.dxf.paper_height:g} mm"
+            print(f"  {name}: {len(lay)} entities{size}")
+    return 1 if failed else 0
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="dwgconv", description="Convert DWG/DXF to PNG, JPG or SVG")
     p.add_argument("inputs", nargs="+", metavar="input", help="files, globs or folders (folders are searched recursively)")
@@ -64,6 +81,8 @@ def main(argv=None):
     size.add_argument("-w", "--width", type=int, default=2000, help="PNG/JPG long side in pixels (default: %(default)s)")
     size.add_argument("--dpi", type=int, help="PNG/JPG resolution in dots per inch, instead of --width")
     p.add_argument("-b", "--background", choices=BACKGROUNDS, default="white", help="background (default: %(default)s; transparent needs png or svg)")
+    p.add_argument("-l", "--layout", help="layout to export: a name, or 'paper' for the first paper layout with content (default: Model)")
+    p.add_argument("--list-layouts", action="store_true", help="show each file's layouts and exit")
     p.add_argument("-j", "--jobs", type=int, default=min(4, os.cpu_count() or 1), help="files converted in parallel (default: %(default)s)")
     p.add_argument("--version", action="version", version=__version__)
     a = p.parse_args(argv)
@@ -71,6 +90,8 @@ def main(argv=None):
     paths = expand(a.inputs)
     if not paths:
         p.error("no .dwg or .dxf files found")
+    if a.list_layouts:
+        return list_layouts(paths)
     if a.output and (len(paths) > 1 or a.out_dir):
         p.error("-o works with exactly one input and cannot be combined with --out-dir")
 
@@ -91,7 +112,7 @@ def main(argv=None):
         p.error("--width and --dpi must be at least 1")
     if fmt == "jpg" and a.background == "transparent":
         p.error("JPG cannot be transparent; use png or svg")
-    opts = {"width": a.width, "dpi": a.dpi, "background": a.background}
+    opts = {"width": a.width, "dpi": a.dpi, "background": a.background, "layout": a.layout}
     failed = 0
     for src, out, err in run(jobs, fmt, a.jobs, opts):
         if err:

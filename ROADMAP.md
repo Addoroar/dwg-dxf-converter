@@ -20,7 +20,7 @@ Each item is meant to be one small commit.
 
 ## Phase 3: Render options
 - [x] `--dpi` / `--width`, `--background`
-- [ ] `--layout`, `--list-layouts`
+- [x] `--layout`, `--list-layouts`
 - [ ] `--layers` / `--hide-layers`, `--list-layers`
 - [ ] Test and fix against real sample files
 
