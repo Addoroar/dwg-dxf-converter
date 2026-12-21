@@ -1,0 +1,34 @@
+# Roadmap
+
+Stack: Python + ezdxf (render) + PyMuPDF (PNG/JPG). DWG is read through ODA File Converter. Targets: Linux and Windows.
+
+Each item is meant to be one small commit.
+
+## Phase 0: Skeleton
+- [x] Project layout, pyproject, .gitignore, roadmap
+
+## Phase 1: Single DXF to SVG/PNG/JPG
+- [ ] Load DXF (tolerant of damaged files)
+- [ ] Render to SVG
+- [ ] Render to PNG and JPG
+- [ ] Minimal CLI: `dwgconv in.dxf -f png -o out.png`
+
+## Phase 2: DWG and batch
+- [ ] DWG input via ODA File Converter, clear error if missing
+- [ ] Multiple inputs: files, globs, folders, `--out-dir`
+- [ ] Parallel batch, per-file errors, summary, exit code
+
+## Phase 3: Render options
+- [ ] `--dpi` / `--width`, `--background`
+- [ ] `--layout`, `--list-layouts`
+- [ ] `--layers` / `--hide-layers`, `--list-layers`
+- [ ] Test and fix against real sample files
+
+## Phase 4: GUI (PySide6)
+- [ ] Window: add files/folder, choose format and options, convert
+- [ ] Preview pane with zoom and pan
+- [ ] Background conversion with progress bar
+
+## Phase 5: Distribution
+- [ ] README (install, ODA setup, usage)
+- [ ] Windows exe build
