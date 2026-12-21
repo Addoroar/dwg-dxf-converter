@@ -1,17 +1,31 @@
-import argparse
 import os
 import sys
 from collections import Counter
+from enum import Enum
 from pathlib import Path
+from typing import Annotated, Optional
+
+import typer
 
 from . import __version__
 from .batch import FORMATS, expand, plan_jobs, run
 from .load import load
 from .render import BACKGROUNDS, pick_layout
 
+Format = Enum("Format", {f: f for f in FORMATS}, type=str)
+Background = Enum("Background", {b: b for b in BACKGROUNDS}, type=str)
+
+app = typer.Typer(add_completion=False, context_settings={"help_option_names": ["-h", "--help"]})
+
 
 def names(text):
-    return [n.strip() for n in text.split(",") if n.strip()]
+    return [n.strip() for n in text.split(",") if n.strip()] if text else None
+
+
+def version(show: bool):
+    if show:
+        typer.echo(__version__)
+        raise typer.Exit()
 
 
 def show_info(paths, layouts, layers, layout_name):
@@ -38,62 +52,58 @@ def show_info(paths, layouts, layers, layout_name):
     return 1 if failed else 0
 
 
-def main(argv=None):
-    p = argparse.ArgumentParser(prog="dwgconv", description="Convert DWG/DXF to PNG, JPG or SVG")
-    p.add_argument("inputs", nargs="+", metavar="input", help="files, globs or folders (folders are searched recursively)")
-    p.add_argument("-f", "--format", choices=FORMATS, help="output format (default: from -o, else png)")
-    p.add_argument("-o", "--output", type=Path, help="output file (single input only)")
-    p.add_argument("-d", "--out-dir", type=Path, help="output folder (default: next to each input)")
-    size = p.add_mutually_exclusive_group()
-    size.add_argument("-w", "--width", type=int, default=2000, help="PNG/JPG long side in pixels (default: %(default)s)")
-    size.add_argument("--dpi", type=int, help="PNG/JPG resolution in dots per inch, instead of --width")
-    p.add_argument("-b", "--background", choices=BACKGROUNDS, default="white", help="background (default: %(default)s; transparent needs png or svg)")
-    p.add_argument("-l", "--layout", help="layout to export: a name, or 'paper' for the first paper layout with content (default: Model)")
-    p.add_argument("--list-layouts", action="store_true", help="show each file's layouts and exit")
-    p.add_argument("--layers", type=names, help="draw only these layers (comma separated, * and ? allowed, case-insensitive; also shows layers switched off in the file)")
-    p.add_argument("--hide-layers", type=names, help="do not draw these layers (same pattern rules; applied after --layers)")
-    p.add_argument("--list-layers", action="store_true", help="show each file's layers with entity counts and exit")
-    p.add_argument("-j", "--jobs", type=int, default=min(4, os.cpu_count() or 1), help="files converted in parallel (default: %(default)s)")
-    p.add_argument("--version", action="version", version=__version__)
-    a = p.parse_args(argv)
-
-    paths = expand(a.inputs)
+@app.command(help="Convert DWG/DXF drawings to PNG, JPG or SVG.")
+def main(
+    inputs: Annotated[list[str], typer.Argument(metavar="INPUT", help="Files, globs or folders (folders are searched recursively).")],
+    format: Annotated[Optional[Format], typer.Option("--format", "-f", help="Output format (default: from -o, else png).", rich_help_panel="Output")] = None,
+    output: Annotated[Optional[Path], typer.Option("--output", "-o", help="Output file (single input only).", rich_help_panel="Output", metavar="FILE")] = None,
+    out_dir: Annotated[Optional[Path], typer.Option("--out-dir", "-d", help="Output folder (default: next to each input).", rich_help_panel="Output", metavar="DIR")] = None,
+    width: Annotated[Optional[int], typer.Option("--width", "-w", min=1, help="PNG/JPG long side in pixels (default: 2000).", rich_help_panel="Output", metavar="PIXELS")] = None,
+    dpi: Annotated[Optional[int], typer.Option("--dpi", min=1, help="PNG/JPG resolution in dots per inch, instead of --width.", rich_help_panel="Output", metavar="DPI")] = None,
+    background: Annotated[Background, typer.Option("--background", "-b", help="Background (transparent needs png or svg).", rich_help_panel="Output")] = Background.white,
+    layout: Annotated[Optional[str], typer.Option("--layout", "-l", help="Layout to export: a name, or 'paper' for the first paper layout with content (default: Model).", rich_help_panel="Layouts and layers", metavar="NAME")] = None,
+    list_layouts: Annotated[bool, typer.Option("--list-layouts", help="Show each file's layouts and exit.", rich_help_panel="Information")] = False,
+    layers: Annotated[Optional[str], typer.Option("--layers", help="Draw only these layers (comma separated, * and ? allowed, case-insensitive; also shows layers switched off in the file).", rich_help_panel="Layouts and layers", metavar="NAMES")] = None,
+    hide_layers: Annotated[Optional[str], typer.Option("--hide-layers", help="Do not draw these layers (same pattern rules; applied after --layers).", rich_help_panel="Layouts and layers", metavar="NAMES")] = None,
+    list_layers: Annotated[bool, typer.Option("--list-layers", help="Show each file's layers with entity counts and exit.", rich_help_panel="Information")] = False,
+    jobs: Annotated[int, typer.Option("--jobs", "-j", min=1, help="Files converted in parallel.", rich_help_panel="Performance", metavar="N")] = min(4, os.cpu_count() or 1),
+    _version: Annotated[bool, typer.Option("--version", callback=version, is_eager=True, help="Show the version and exit.")] = False,
+):
+    paths = expand(inputs)
     if not paths:
-        p.error("no .dwg or .dxf files found")
-    if a.list_layouts or a.list_layers:
-        return show_info(paths, a.list_layouts, a.list_layers, a.layout)
-    if a.output and (len(paths) > 1 or a.out_dir):
-        p.error("-o works with exactly one input and cannot be combined with --out-dir")
+        raise typer.BadParameter("no .dwg or .dxf files found", param_hint="INPUT")
+    if list_layouts or list_layers:
+        raise typer.Exit(show_info(paths, list_layouts, list_layers, layout))
+    if output and (len(paths) > 1 or out_dir):
+        raise typer.BadParameter("-o works with exactly one input and cannot be combined with --out-dir")
+    if width and dpi:
+        raise typer.BadParameter("--width and --dpi cannot be used together")
 
-    fmt = a.format or (a.output.suffix.lstrip(".").lower().replace("jpeg", "jpg") if a.output else "png")
+    fmt = format.value if format else (output.suffix.lstrip(".").lower().replace("jpeg", "jpg") if output else "png")
     if fmt not in FORMATS:
-        p.error(f"unsupported output format: {fmt}")
-
+        raise typer.BadParameter(f"unsupported output format: {fmt}")
+    if fmt == "jpg" and background.value == "transparent":
+        raise typer.BadParameter("JPG cannot be transparent; use png or svg")
     try:
-        jobs = plan_jobs(paths, fmt, a.output, a.out_dir)
+        todo = plan_jobs(paths, fmt, output, out_dir)
     except ValueError as e:
-        p.error(str(e))
-    if a.out_dir:
-        a.out_dir.mkdir(parents=True, exist_ok=True)
+        raise typer.BadParameter(str(e))
+    if out_dir:
+        out_dir.mkdir(parents=True, exist_ok=True)
 
-    if a.jobs < 1:
-        p.error("--jobs must be at least 1")
-    if a.width < 1 or (a.dpi is not None and a.dpi < 1):
-        p.error("--width and --dpi must be at least 1")
-    if fmt == "jpg" and a.background == "transparent":
-        p.error("JPG cannot be transparent; use png or svg")
-    opts = {"width": a.width, "dpi": a.dpi, "background": a.background, "layout": a.layout, "layers": a.layers, "hide_layers": a.hide_layers}
+    opts = {"width": width or 2000, "dpi": dpi, "background": background.value, "layout": layout,
+            "layers": names(layers), "hide_layers": names(hide_layers)}
     failed = 0
-    for src, out, err in run(jobs, fmt, a.jobs, opts):
+    for src, out, err in run(todo, fmt, jobs, opts):
         if err:
             failed += 1
-            print(f"dwgconv: {src}: {err}", file=sys.stderr)
+            typer.echo(f"dwgconv: {src}: {err}", err=True)
         else:
-            print(out)
-    if len(jobs) > 1:
-        print(f"dwgconv: {len(jobs) - failed} converted, {failed} failed", file=sys.stderr)
-    return 1 if failed else 0
+            typer.echo(out)
+    if len(todo) > 1:
+        typer.echo(f"dwgconv: {len(todo) - failed} converted, {failed} failed", err=True)
+    raise typer.Exit(1 if failed else 0)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    app()
