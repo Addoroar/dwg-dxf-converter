@@ -12,6 +12,7 @@ from .fonts import fall_back_to_sans, register_substitutes
 BACKGROUNDS = {"white": BackgroundPolicy.WHITE, "black": BackgroundPolicy.BLACK, "transparent": BackgroundPolicy.OFF}
 register_substitutes()
 fall_back_to_sans()
+PAD = 0.01  # padding around model space, as a share of the long side, so edge strokes are not cut in half
 MAX_WIDTH = 16000  # a 16000 x 11000 RGB pixmap is already ~0.5 GB
 
 
@@ -53,6 +54,7 @@ def pick_layout(doc, name=None):
 
 
 def _draw(backend, doc, background, layout_name, show, hide):
+    """Draw into `backend`; returns the page and its exact size in mm."""
     lay = pick_layout(doc, layout_name)
     if len(lay) == 0:
         raise ValueError(f"layout {lay.name!r} is empty")
@@ -63,15 +65,20 @@ def _draw(backend, doc, background, layout_name, show, hide):
     Frontend(ctx, backend, config=cfg).draw_layout(lay)
     if not backend.player().bbox().has_data:  # e.g. viewports that look at empty space
         raise ValueError(f"layout {lay.name!r} has nothing visible to draw")
-    if lay.is_modelspace:
-        return layout.Page(0, 0, layout.Units.mm, margins=layout.Margins.all(0))  # 0 = fit to content
-    return layout.Page.from_dxf_layout(lay)  # the sheet size set in the drawing
+    if not lay.is_modelspace:
+        page = layout.Page.from_dxf_layout(lay)  # the sheet size set in the drawing
+        return page, (page.width_in_mm, page.height_in_mm)
+    size = backend.player().bbox().size
+    pad = PAD * max(size.x, size.y)
+    page = layout.Page(0, 0, layout.Units.mm, margins=layout.Margins.all(pad))  # 0 = fit to content
+    return page, (size.x + 2 * pad, size.y + 2 * pad)  # 1 drawing unit = 1 mm
 
 
 def to_svg(doc, background="white", layout=None, layers=None, hide_layers=None):
     """Render the modelspace to an SVG string, page sized to the drawing."""
     backend = svg.SVGBackend()
-    return backend.get_string(_draw(backend, doc, background, layout, layers, hide_layers))
+    page, _ = _draw(backend, doc, background, layout, layers, hide_layers)
+    return backend.get_string(page)
 
 
 def to_raster(doc, fmt="png", width=2000, dpi=None, background="white", layout=None, layers=None, hide_layers=None):
@@ -83,7 +90,10 @@ def to_raster(doc, fmt="png", width=2000, dpi=None, background="white", layout=N
     if fmt == "jpg" and background == "transparent":
         raise ValueError("JPG cannot be transparent; use png or svg")
     backend = pymupdf.PyMuPdfBackend()
-    replay = backend.get_replay(_draw(backend, doc, background, layout, layers, hide_layers))
+    page, (w_mm, h_mm) = _draw(backend, doc, background, layout, layers, hide_layers)
+    replay = backend.get_replay(page)
+    # PyMuPDF rounds the page to whole points, which crops small drawings (43 mm wide = 122 pt, 24.9 pt high -> 24)
+    replay.page.set_mediabox(fitz.Rect(0, 0, w_mm / 25.4 * 72, h_mm / 25.4 * 72))
     rect = replay.page.rect  # in points (1/72 inch)
     scale = dpi / 72 if dpi else width / max(rect.width, rect.height)
     long_side = max(rect.width, rect.height) * scale

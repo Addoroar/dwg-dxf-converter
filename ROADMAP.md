@@ -22,7 +22,7 @@ Each item is meant to be one small commit.
 - [x] `--dpi` / `--width`, `--background`
 - [x] `--layout`, `--list-layouts`
 - [x] `--layers` / `--hide-layers`, `--list-layers`
-- [ ] Test and fix against real sample files
+- [x] Test and fix against real sample files (fonts and Greek text; see notes below)
 
 ## Phase 4: GUI (PySide6)
 - [ ] Window: add files/folder, choose format and options, convert
@@ -32,3 +32,8 @@ Each item is meant to be one small commit.
 ## Phase 5: Distribution
 - [ ] README (install, ODA setup, usage)
 - [ ] Windows exe build
+
+## Known limitations
+- Bold and italic variants from `\f` font codes in MTEXT render in the regular weight (ezdxf matches the "Regular" style first).
+- SHX fonts are approximated by ezdxf's built-in shapes; text in an unknown TrueType font falls back to DejaVu Sans and may be spaced a little unevenly.
+- Paper layouts whose viewports show no model content (as in some exported DXF sheets) are reported as having nothing to draw.

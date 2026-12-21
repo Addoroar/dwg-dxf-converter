@@ -1,5 +1,6 @@
 import io
 
+import ezdxf
 import pytest
 from PIL import Image
 
@@ -92,3 +93,15 @@ def test_layer_filters(sample_dxf):
 
 def test_unmatched_patterns(sample_dxf):
     assert unmatched_patterns(load(sample_dxf), ["WALLS", "nope", "x?"]) == ["nope", "x?"]
+
+
+def test_small_drawing_keeps_aspect_and_is_not_cropped(tmp_path):
+    # 43 x 8.8 units: PyMuPDF's whole-point page rounding used to crop ~4% off the height
+    doc = ezdxf.new()
+    doc.modelspace().add_lwpolyline([(0, 0), (43, 0), (43, 8.8), (0, 8.8)], close=True)
+    im = _img(to_raster(doc, "png", width=1400)).convert("L")
+    pad = 0.01 * 43
+    assert im.width / im.height == pytest.approx((43 + 2 * pad) / (8.8 + 2 * pad), rel=0.005)
+    edges = [im.getpixel((x, 0)) for x in range(im.width)] + [im.getpixel((x, im.height - 1)) for x in range(im.width)]
+    edges += [im.getpixel((0, y)) for y in range(im.height)] + [im.getpixel((im.width - 1, y)) for y in range(im.height)]
+    assert min(edges) > 200  # a margin of white all round, no stroke touches the border
