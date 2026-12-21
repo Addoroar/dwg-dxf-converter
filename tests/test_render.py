@@ -20,6 +20,34 @@ def test_png_and_jpg(sample_dxf):
     assert to_raster(doc, "jpg").startswith(b"\xff\xd8")
 
 
+def _img(data):
+    return Image.open(io.BytesIO(data))
+
+
+def test_width_sets_long_side(sample_dxf):
+    im = _img(to_raster(load(sample_dxf), "png", width=500))
+    assert max(im.size) == 500
+
+
+def test_background_colours(sample_dxf):
+    doc = load(sample_dxf)
+    assert _img(to_raster(doc, "png", width=200, background="white")).getpixel((0, 0))[:3] != (0, 0, 0)
+    assert _img(to_raster(doc, "png", width=200, background="black")).getpixel((5, 5))[:3] == (0, 0, 0)
+    t = _img(to_raster(doc, "png", width=200, background="transparent"))
+    assert t.mode == "RGBA" and t.getpixel((5, 5))[3] == 0  # empty corner is fully transparent
+    assert 'fill-opacity="0.0"' in to_svg(doc, "transparent")
+
+
+def test_rejects_jpg_transparent_and_huge_sizes(sample_dxf):
+    doc = load(sample_dxf)
+    with pytest.raises(ValueError):
+        to_raster(doc, "jpg", background="transparent")
+    with pytest.raises(ValueError):
+        to_raster(doc, "png", width=100000)
+    with pytest.raises(ValueError):
+        to_raster(doc, "png", dpi=100000)
+
+
 def test_dpi_scales_size(sample_dxf):
     doc = load(sample_dxf)
     small = Image.open(io.BytesIO(to_raster(doc, "png", dpi=50)))

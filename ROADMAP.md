@@ -19,7 +19,7 @@ Each item is meant to be one small commit.
 - [x] Parallel batch, per-file errors, summary, exit code
 
 ## Phase 3: Render options
-- [ ] `--dpi` / `--width`, `--background`
+- [x] `--dpi` / `--width`, `--background`
 - [ ] `--layout`, `--list-layouts`
 - [ ] `--layers` / `--hide-layers`, `--list-layers`
 - [ ] Test and fix against real sample files

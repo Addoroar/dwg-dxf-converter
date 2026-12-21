@@ -72,3 +72,16 @@ def test_parallel_batch_with_failure(sample_dxf, tmp_path, capsys):
 def test_jobs_must_be_positive(sample_dxf):
     with pytest.raises(SystemExit):
         main([str(sample_dxf), "-j", "0"])
+
+
+def test_options_reach_the_renderer(sample_dxf):
+    from PIL import Image
+    assert main([str(sample_dxf), "-w", "300", "-b", "transparent"]) == 0
+    im = Image.open(sample_dxf.with_suffix(".png"))
+    assert max(im.size) == 300 and im.mode == "RGBA"
+
+
+@pytest.mark.parametrize("args", [["-f", "jpg", "-b", "transparent"], ["-w", "0"], ["-w", "100", "--dpi", "50"]])
+def test_bad_option_combinations(sample_dxf, args):
+    with pytest.raises(SystemExit):
+        main([str(sample_dxf), *args])

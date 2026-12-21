@@ -7,7 +7,7 @@ from pathlib import Path
 
 from . import __version__
 from .load import load
-from .render import to_raster, to_svg
+from .render import BACKGROUNDS, to_raster, to_svg
 
 FORMATS = ("png", "jpg", "svg")
 INPUT_EXTS = {".dwg", ".dxf"}
@@ -27,24 +27,25 @@ def expand(patterns):
     return sorted(found)
 
 
-def convert(path, fmt, out):
+def convert(path, fmt, out, opts):
     """Convert one file; returns an error message or None (never raises, so a batch keeps going)."""
     try:
         doc = load(path)
-        out.write_bytes(to_svg(doc).encode() if fmt == "svg" else to_raster(doc, fmt))
+        data = to_svg(doc, opts["background"]).encode() if fmt == "svg" else to_raster(doc, fmt, **opts)
+        out.write_bytes(data)
     except Exception as e:
         return str(e)
 
 
-def run(jobs, fmt, workers):
+def run(jobs, fmt, workers, opts):
     """Convert (src, out) pairs; yields (src, out, error) as each finishes."""
     if workers == 1 or len(jobs) == 1:
         for src, out in jobs:
-            yield src, out, convert(src, fmt, out)
+            yield src, out, convert(src, fmt, out, opts)
         return
     # workers are recycled every 20 files so memory held by the renderer cannot pile up
     with ProcessPoolExecutor(workers, max_tasks_per_child=20) as pool:
-        futures = {pool.submit(convert, src, fmt, out): (src, out) for src, out in jobs}
+        futures = {pool.submit(convert, src, fmt, out, opts): (src, out) for src, out in jobs}
         for fut in as_completed(futures):
             src, out = futures[fut]
             try:
@@ -59,6 +60,10 @@ def main(argv=None):
     p.add_argument("-f", "--format", choices=FORMATS, help="output format (default: from -o, else png)")
     p.add_argument("-o", "--output", type=Path, help="output file (single input only)")
     p.add_argument("-d", "--out-dir", type=Path, help="output folder (default: next to each input)")
+    size = p.add_mutually_exclusive_group()
+    size.add_argument("-w", "--width", type=int, default=2000, help="PNG/JPG long side in pixels (default: %(default)s)")
+    size.add_argument("--dpi", type=int, help="PNG/JPG resolution in dots per inch, instead of --width")
+    p.add_argument("-b", "--background", choices=BACKGROUNDS, default="white", help="background (default: %(default)s; transparent needs png or svg)")
     p.add_argument("-j", "--jobs", type=int, default=min(4, os.cpu_count() or 1), help="files converted in parallel (default: %(default)s)")
     p.add_argument("--version", action="version", version=__version__)
     a = p.parse_args(argv)
@@ -82,8 +87,13 @@ def main(argv=None):
 
     if a.jobs < 1:
         p.error("--jobs must be at least 1")
+    if a.width < 1 or (a.dpi is not None and a.dpi < 1):
+        p.error("--width and --dpi must be at least 1")
+    if fmt == "jpg" and a.background == "transparent":
+        p.error("JPG cannot be transparent; use png or svg")
+    opts = {"width": a.width, "dpi": a.dpi, "background": a.background}
     failed = 0
-    for src, out, err in run(jobs, fmt, a.jobs):
+    for src, out, err in run(jobs, fmt, a.jobs, opts):
         if err:
             failed += 1
             print(f"dwgconv: {src}: {err}", file=sys.stderr)
