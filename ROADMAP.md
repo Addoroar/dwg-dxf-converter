@@ -8,8 +8,8 @@ Each item is meant to be one small commit.
 - [x] Project layout, pyproject, .gitignore, roadmap
 
 ## Phase 1: Single DXF to SVG/PNG/JPG
-- [ ] Load DXF (tolerant of damaged files)
-- [ ] Render to SVG
+- [x] Load DXF (tolerant of damaged files)
+- [x] Render to SVG
 - [ ] Render to PNG and JPG
 - [ ] Minimal CLI: `dwgconv in.dxf -f png -o out.png`
 
