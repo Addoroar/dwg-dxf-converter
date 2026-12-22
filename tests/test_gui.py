@@ -49,3 +49,46 @@ def test_jpg_cannot_be_transparent(win):
     win.format.setCurrentText("JPG")
     assert win.background.currentText() == "white"
     assert not win.background.model().item(2).isEnabled()
+
+
+def settle(win):
+    win.pool.waitForDone()
+    QApplication.processEvents()  # delivers the worker's queued signal
+
+
+def test_selecting_a_drawing_shows_it_in_the_preview(win, sample_dxf):
+    win.add_paths([sample_dxf])
+    settle(win)
+    assert win.preview.item is not None
+    rect = win.preview.sceneRect()
+    assert rect.width() > rect.height()  # the sample is wider than tall
+
+
+def test_preview_follows_the_options_and_reports_errors(win, sample_dxf):
+    win.add_paths([sample_dxf])
+    settle(win)
+    win.layout_name.setText("nope")
+    win.layout_name.editingFinished.emit()
+    settle(win)
+    assert win.preview.item is None
+    assert "no layout named" in win.preview.graphics.items()[0].toPlainText()
+
+
+def test_preview_clears_when_the_list_is_emptied(win, sample_dxf):
+    win.add_paths([sample_dxf])
+    settle(win)
+    win.files.clear()
+    settle(win)
+    assert win.preview.item is None
+
+
+def test_zoom_is_limited_and_double_click_refits(win, sample_dxf):
+    win.add_paths([sample_dxf])
+    settle(win)
+    p = win.preview
+    p.zoom(1e9)
+    assert p.transform().m11() == pytest.approx(200) and not p.fitted
+    p.zoom(1e-9)
+    assert p.transform().m11() == pytest.approx(0.02)
+    p.fit()
+    assert p.fitted

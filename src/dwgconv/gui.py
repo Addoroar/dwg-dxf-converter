@@ -3,14 +3,22 @@ import os
 import sys
 from pathlib import Path
 
+from PySide6.QtCore import QByteArray, QObject, QRunnable, Qt, QThreadPool, Signal
+from PySide6.QtGui import QColor, QPainter
+from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtSvgWidgets import QGraphicsSvgItem
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
-    QLineEdit, QListWidget, QMessageBox, QPushButton, QSpinBox, QVBoxLayout, QWidget,
+    QApplication, QComboBox, QFileDialog, QFormLayout, QGraphicsScene, QGraphicsView, QGroupBox,
+    QHBoxLayout, QLabel, QLineEdit, QListWidget, QMessageBox, QPushButton, QSpinBox, QVBoxLayout,
+    QWidget,
 )
 
 from .batch import FORMATS, INPUT_EXTS, expand, plan_jobs, run
+from .load import load
+from .render import to_svg
 
 BACKGROUNDS = ("white", "black", "transparent")
+ZOOM_RANGE = (0.02, 200)  # view scale limits, so the wheel cannot lose the drawing
 
 
 def split(text):
@@ -18,11 +26,91 @@ def split(text):
     return [s.strip() for s in text.split(",") if s.strip()] or None
 
 
+class Preview(QGraphicsView):
+    """Shows one SVG; wheel zooms under the mouse, drag pans, double-click fits the window."""
+
+    def __init__(self):
+        self.graphics = QGraphicsScene()  # the view does not own its scene
+        super().__init__(self.graphics)
+        self.setDragMode(QGraphicsView.ScrollHandDrag)
+        self.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
+        self.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
+        self.setBackgroundBrush(QColor("#d8d8d8"))
+        self.fitted = True
+        self.item = None
+        self.renderer = None  # QGraphicsSvgItem does not own its renderer
+        self.show_message("Select a drawing to preview it.")
+
+    def show_message(self, text):
+        self.graphics.clear()
+        self.item = None
+        self.resetTransform()
+        note = self.graphics.addText(text)
+        self.setSceneRect(note.sceneBoundingRect())
+
+    def show_svg(self, svg):
+        self.graphics.clear()
+        self.renderer = QSvgRenderer(QByteArray(svg))
+        self.item = QGraphicsSvgItem()
+        self.item.setSharedRenderer(self.renderer)
+        self.graphics.addItem(self.item)
+        self.setSceneRect(self.item.boundingRect())
+        self.fit()
+
+    def fit(self):
+        self.fitted = True
+        if self.item:
+            self.fitInView(self.item, Qt.KeepAspectRatio)
+
+    def zoom(self, factor):
+        scale = self.transform().m11()
+        factor = min(max(scale * factor, ZOOM_RANGE[0]), ZOOM_RANGE[1]) / scale
+        self.fitted = False
+        self.scale(factor, factor)
+
+    def wheelEvent(self, event):
+        if self.item:
+            self.zoom(1.25 ** (event.angleDelta().y() / 120))
+
+    def mouseDoubleClickEvent(self, event):
+        self.fit()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self.fitted:
+            self.fit()
+
+
+class Signals(QObject):
+    done = Signal(int, object, str)  # request id, svg bytes or None, error text
+
+
+class PreviewJob(QRunnable):
+    """Loads and renders one drawing off the UI thread."""
+
+    # shortcut: the cached doc is not refreshed when the file changes on disk; reselect another file to reload.
+    cache = (None, None)  # (path, doc): changing layers or background must not re-run ODA
+
+    def __init__(self, serial, current, path, opts, signals):
+        super().__init__()
+        self.serial, self.current, self.path, self.opts, self.signals = serial, current, path, opts, signals
+
+    def run(self):
+        if self.serial != self.current():  # the user has already moved on
+            return
+        try:
+            if PreviewJob.cache[0] != self.path:
+                PreviewJob.cache = (self.path, load(self.path))
+            self.signals.done.emit(self.serial, to_svg(PreviewJob.cache[1], **self.opts).encode(), "")
+        except Exception as e:
+            self.signals.done.emit(self.serial, None, str(e))
+
+
 class Window(QWidget):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("dwgconv")
-        self.resize(900, 560)
+        self.resize(1300, 640)
 
         self.files = QListWidget()
         self.files.setSelectionMode(QListWidget.ExtendedSelection)
@@ -95,9 +183,39 @@ class Window(QWidget):
         right.addWidget(self.status)
         right.addWidget(self.convert_btn)
 
+        self.preview = Preview()
+        self.pool = QThreadPool()
+        self.pool.setMaxThreadCount(1)  # one drawing at a time keeps memory flat
+        self.serial = 0
+        self.signals = Signals()
+        self.signals.done.connect(self.preview_done)
+        self.files.currentItemChanged.connect(self.refresh_preview)
+        self.background.currentTextChanged.connect(self.refresh_preview)
+        for edit in (self.layout_name, self.layers, self.hide):
+            edit.editingFinished.connect(self.refresh_preview)
+
         root = QHBoxLayout(self)
-        root.addLayout(left, 3)
+        root.addLayout(left, 2)
+        root.addWidget(self.preview, 4)
         root.addLayout(right, 2)
+
+    def options(self):
+        return {"background": self.background.currentText(), "layout": self.layout_name.text().strip() or None,
+                "layers": split(self.layers.text()), "hide_layers": split(self.hide.text())}
+
+    def refresh_preview(self, *_):
+        item = self.files.currentItem()
+        self.serial += 1
+        if not item:
+            self.preview.show_message("Select a drawing to preview it.")
+            return
+        self.preview.show_message("Rendering…")
+        self.pool.start(PreviewJob(self.serial, lambda: self.serial, item.text(), self.options(), self.signals))
+
+    def preview_done(self, serial, svg, error):
+        if serial != self.serial:  # a newer request is on its way
+            return
+        self.preview.show_message(error) if error else self.preview.show_svg(svg)
 
     def sync_background(self, fmt):
         jpg = fmt == "JPG"  # JPG has no alpha channel
@@ -110,6 +228,8 @@ class Window(QWidget):
         have = {self.files.item(i).text() for i in range(self.files.count())}
         new = [str(p) for p in expand([str(p) for p in paths]) if str(p) not in have]
         self.files.addItems(new)
+        if new and self.files.currentRow() < 0:
+            self.files.setCurrentRow(0)  # previews the first drawing
         self.status.setText(f"{self.files.count()} drawing(s) in the list.")
 
     def add_files(self):
@@ -145,9 +265,7 @@ class Window(QWidget):
         except (ValueError, OSError) as e:
             QMessageBox.warning(self, "dwgconv", str(e))
             return
-        opts = {"width": self.width.value(), "dpi": None, "background": self.background.currentText(),
-                "layout": self.layout_name.text().strip() or None,
-                "layers": split(self.layers.text()), "hide_layers": split(self.hide.text())}
+        opts = {"width": self.width.value(), "dpi": None, **self.options()}
         self.convert_btn.setEnabled(False)
         errors = []
         done = 0
