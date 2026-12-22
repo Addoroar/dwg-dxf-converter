@@ -167,3 +167,7 @@ def test_failed_files_are_listed_in_a_dialog(win, sample_dxf, monkeypatch):
     settle(win)
     assert win.status.text() == "1 converted, 1 failed."
     assert len(shown) == 1 and shown[0].startswith("broken.dwg:")
+
+
+def test_window_title(win):
+    assert win.windowTitle() == "CAD drawings Converter"

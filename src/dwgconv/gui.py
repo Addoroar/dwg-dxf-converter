@@ -135,7 +135,7 @@ class ConvertJob(QRunnable):
 class Window(QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("dwgconv")
+        self.setWindowTitle("CAD drawings Converter")
         self.resize(1300, 640)
 
         self.files = QListWidget()
@@ -305,7 +305,7 @@ class Window(QWidget):
             if out_dir:
                 out_dir.mkdir(parents=True, exist_ok=True)
         except (ValueError, OSError) as e:
-            QMessageBox.warning(self, "dwgconv", str(e))
+            QMessageBox.warning(self, "CAD drawings Converter", str(e))
             return
         opts = {"width": self.width.value(), "dpi": None, **self.options()}
         self.errors, self.finished, self.total = [], 0, len(todo)
@@ -352,7 +352,7 @@ class Window(QWidget):
         else:
             self.status.setText(f"{ok} converted, {len(self.errors)} failed.")
         if self.errors or crash:
-            QMessageBox.warning(self, "dwgconv", "\n".join(self.errors + ([crash] if crash else [])))
+            QMessageBox.warning(self, "CAD drawings Converter", "\n".join(self.errors + ([crash] if crash else [])))
 
     def closeEvent(self, event):
         if self.running:
