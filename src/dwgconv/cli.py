@@ -61,6 +61,7 @@ def main(
     width: Annotated[Optional[int], typer.Option("--width", "-w", min=1, help="PNG/JPG long side in pixels (default: 2000).", rich_help_panel="Output", metavar="PIXELS")] = None,
     dpi: Annotated[Optional[int], typer.Option("--dpi", min=1, help="PNG/JPG resolution in dots per inch, instead of --width.", rich_help_panel="Output", metavar="DPI")] = None,
     background: Annotated[Background, typer.Option("--background", "-b", help="Background (transparent needs png or svg).", rich_help_panel="Output")] = Background.white,
+    monochrome: Annotated[bool, typer.Option("--monochrome", help="Draw everything in one colour, like a print (black, or white on a black background).", rich_help_panel="Output")] = False,
     layout: Annotated[Optional[str], typer.Option("--layout", "-l", help="Layout to export: a name, or 'paper' for the first paper layout with content (default: Model).", rich_help_panel="Layouts and layers", metavar="NAME")] = None,
     list_layouts: Annotated[bool, typer.Option("--list-layouts", help="Show each file's layouts and exit.", rich_help_panel="Information")] = False,
     layers: Annotated[Optional[str], typer.Option("--layers", help="Draw only these layers (comma separated, * and ? allowed, case-insensitive; also shows layers switched off in the file).", rich_help_panel="Layouts and layers", metavar="NAMES")] = None,
@@ -91,7 +92,7 @@ def main(
     if out_dir:
         out_dir.mkdir(parents=True, exist_ok=True)
 
-    opts = {"width": width or 2000, "dpi": dpi, "background": background.value, "layout": layout,
+    opts = {"width": width or 2000, "dpi": dpi, "background": background.value, "monochrome": monochrome, "layout": layout,
             "layers": names(layers), "hide_layers": names(hide_layers)}
     failed = 0
     for src, out, err in run(todo, fmt, jobs, opts):

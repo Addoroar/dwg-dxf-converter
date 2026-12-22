@@ -8,7 +8,7 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtSvgWidgets import QGraphicsSvgItem
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QFileDialog, QFormLayout, QGraphicsScene, QGraphicsView, QGroupBox,
+    QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QGraphicsScene, QGraphicsView, QGroupBox,
     QHBoxLayout, QLabel, QLineEdit, QListWidget, QMessageBox, QPushButton, QSpinBox, QVBoxLayout,
     QWidget,
 )
@@ -135,6 +135,7 @@ class Window(QWidget):
         self.format.currentTextChanged.connect(self.sync_background)
         self.background = QComboBox()
         self.background.addItems(BACKGROUNDS)
+        self.monochrome = QCheckBox("One colour (print style)")
         self.width = QSpinBox()
         self.width.setRange(1, 16000)
         self.width.setValue(2000)
@@ -150,6 +151,7 @@ class Window(QWidget):
         form.addRow("Format", self.format)
         form.addRow("Long side", self.width)
         form.addRow("Background", self.background)
+        form.addRow("", self.monochrome)
         content = QGroupBox("Content")
         form2 = QFormLayout(content)
         form2.addRow("Layout", self.layout_name)
@@ -191,6 +193,7 @@ class Window(QWidget):
         self.signals.done.connect(self.preview_done)
         self.files.currentItemChanged.connect(self.refresh_preview)
         self.background.currentTextChanged.connect(self.refresh_preview)
+        self.monochrome.toggled.connect(self.refresh_preview)
         for edit in (self.layout_name, self.layers, self.hide):
             edit.editingFinished.connect(self.refresh_preview)
 
@@ -200,7 +203,8 @@ class Window(QWidget):
         root.addLayout(right, 2)
 
     def options(self):
-        return {"background": self.background.currentText(), "layout": self.layout_name.text().strip() or None,
+        return {"background": self.background.currentText(), "monochrome": self.monochrome.isChecked(),
+                "layout": self.layout_name.text().strip() or None,
                 "layers": split(self.layers.text()), "hide_layers": split(self.hide.text())}
 
     def refresh_preview(self, *_):

@@ -105,3 +105,35 @@ def test_small_drawing_keeps_aspect_and_is_not_cropped(tmp_path):
     edges = [im.getpixel((x, 0)) for x in range(im.width)] + [im.getpixel((x, im.height - 1)) for x in range(im.width)]
     edges += [im.getpixel((0, y)) for y in range(im.height)] + [im.getpixel((im.width - 1, y)) for y in range(im.height)]
     assert min(edges) > 200  # a margin of white all round, no stroke touches the border
+
+
+def _count(png, pred):
+    im = Image.open(io.BytesIO(png)).convert("RGB")
+    return sum(n for n, rgb in im.getcolors(im.width * im.height) if pred(rgb))
+
+
+def _white_square_doc():
+    doc = ezdxf.new()
+    msp = doc.modelspace()  # true-colour white is not swapped to black by ezdxf, so it vanishes on white
+    msp.add_lwpolyline([(0, 0), (40, 0), (40, 40), (0, 40)], close=True, dxfattribs={"true_color": 0xFFFFFF, "lineweight": 50})
+    msp.add_circle((20, 20), 5, dxfattribs={"color": 1, "lineweight": 50})
+    return doc
+
+
+def test_monochrome_makes_white_shapes_visible_on_a_white_page():
+    doc = _white_square_doc()
+    dark = lambda rgb: max(rgb) < 60
+    assert _count(to_raster(doc, width=300), dark) == 0
+    assert _count(to_raster(doc, width=300, monochrome=True), dark) > 500  # the square and the circle, in black
+
+
+def test_monochrome_is_white_on_a_black_page_and_has_no_colour():
+    doc = _white_square_doc()
+    png = to_raster(doc, width=300, background="black", monochrome=True)
+    assert _count(png, lambda rgb: min(rgb) > 200) > 500
+    assert _count(png, lambda rgb: max(rgb) - min(rgb) > 40) == 0  # the red circle is gone too
+
+
+def test_monochrome_svg_has_no_red():
+    assert "#ff0000" not in to_svg(_white_square_doc(), monochrome=True).lower()
+    assert "#ff0000" in to_svg(_white_square_doc()).lower()

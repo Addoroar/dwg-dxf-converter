@@ -92,3 +92,9 @@ def test_zoom_is_limited_and_double_click_refits(win, sample_dxf):
     assert p.transform().m11() == pytest.approx(0.02)
     p.fit()
     assert p.fitted
+
+
+def test_monochrome_checkbox_reaches_the_options(win):
+    assert win.options()["monochrome"] is False
+    win.monochrome.setChecked(True)
+    assert win.options()["monochrome"] is True

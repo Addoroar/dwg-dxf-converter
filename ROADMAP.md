@@ -22,6 +22,7 @@ Each item is meant to be one small commit.
 - [x] `--dpi` / `--width`, `--background`
 - [x] `--layout`, `--list-layouts`
 - [x] `--layers` / `--hide-layers`, `--list-layers`
+- [x] `--monochrome` (print style: one colour, for white-on-white shapes and plotting); also a checkbox in the window
 - [x] Test and fix against real sample files (fonts and Greek text; see notes below)
 
 ## Phase 3.5: CLI cleanup (before the GUI)

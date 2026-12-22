@@ -3,7 +3,7 @@ from fnmatch import fnmatchcase
 
 import pymupdf as fitz
 from ezdxf.addons.drawing import Frontend, RenderContext, layout, pymupdf, svg
-from ezdxf.addons.drawing.config import BackgroundPolicy, Configuration
+from ezdxf.addons.drawing.config import BackgroundPolicy, ColorPolicy, Configuration
 from PIL import Image
 
 from .fonts import fall_back_to_sans, register_substitutes
@@ -53,12 +53,14 @@ def pick_layout(doc, name=None):
     return doc.layouts.get(match)
 
 
-def _draw(backend, doc, background, layout_name, show, hide):
+def _draw(backend, doc, background, layout_name, show, hide, monochrome):
     """Draw into `backend`; returns the page and its exact size in mm."""
     lay = pick_layout(doc, layout_name)
     if len(lay) == 0:
         raise ValueError(f"layout {lay.name!r} is empty")
-    cfg = Configuration(background_policy=BACKGROUNDS[background])
+    # monochrome is print style: one colour that contrasts with the page (black, white on a black page)
+    colour = ColorPolicy.WHITE if background == "black" else ColorPolicy.BLACK
+    cfg = Configuration(background_policy=BACKGROUNDS[background], color_policy=colour if monochrome else ColorPolicy.COLOR)
     ctx = RenderContext(doc)
     if show or hide:
         ctx.set_layer_properties_override(_layer_filter(show, hide))
@@ -74,14 +76,15 @@ def _draw(backend, doc, background, layout_name, show, hide):
     return page, (size.x + 2 * pad, size.y + 2 * pad)  # 1 drawing unit = 1 mm
 
 
-def to_svg(doc, background="white", layout=None, layers=None, hide_layers=None):
+def to_svg(doc, background="white", layout=None, layers=None, hide_layers=None, monochrome=False):
     """Render the modelspace to an SVG string, page sized to the drawing."""
     backend = svg.SVGBackend()
-    page, _ = _draw(backend, doc, background, layout, layers, hide_layers)
+    page, _ = _draw(backend, doc, background, layout, layers, hide_layers, monochrome)
     return backend.get_string(page)
 
 
-def to_raster(doc, fmt="png", width=2000, dpi=None, background="white", layout=None, layers=None, hide_layers=None):
+def to_raster(doc, fmt="png", width=2000, dpi=None, background="white", layout=None, layers=None, hide_layers=None,
+              monochrome=False):
     """Render the modelspace to PNG or JPG bytes.
 
     The long side is `width` pixels, unless `dpi` is given, which wins.
@@ -90,7 +93,7 @@ def to_raster(doc, fmt="png", width=2000, dpi=None, background="white", layout=N
     if fmt == "jpg" and background == "transparent":
         raise ValueError("JPG cannot be transparent; use png or svg")
     backend = pymupdf.PyMuPdfBackend()
-    page, (w_mm, h_mm) = _draw(backend, doc, background, layout, layers, hide_layers)
+    page, (w_mm, h_mm) = _draw(backend, doc, background, layout, layers, hide_layers, monochrome)
     replay = backend.get_replay(page)
     # PyMuPDF rounds the page to whole points, which crops small drawings (43 mm wide = 122 pt, 24.9 pt high -> 24)
     replay.page.set_mediabox(fitz.Rect(0, 0, w_mm / 25.4 * 72, h_mm / 25.4 * 72))

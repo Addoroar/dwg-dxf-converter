@@ -119,3 +119,15 @@ def test_version_and_help():
     assert main(["--version"]).stdout.strip() == "0.1.0"
     r = main(["--help"])
     assert r.exit_code == 0 and "--hide-layers" in r.stdout
+
+
+def test_monochrome_flag_removes_the_colours(sample_dxf):
+    from PIL import Image
+
+    def coloured(path):  # anti-aliased red lines are pink, so count anything that is not grey
+        raw = Image.open(path).convert("RGB").tobytes()
+        return sum(1 for i in range(0, len(raw), 3) if max(raw[i:i + 3]) - min(raw[i:i + 3]) > 40)
+
+    out = sample_dxf.with_suffix(".png")
+    assert main([str(sample_dxf), "-w", "300"]).exit_code == 0 and coloured(out) > 0
+    assert main([str(sample_dxf), "-w", "300", "--monochrome"]).exit_code == 0 and coloured(out) == 0
