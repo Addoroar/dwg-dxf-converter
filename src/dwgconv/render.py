@@ -53,6 +53,29 @@ def pick_layout(doc, name=None):
     return doc.layouts.get(match)
 
 
+CONTRAST_MIN = 1.05  # WCAG contrast ratio under which a colour counts as invisible on the page
+FILLS = {"HATCH", "SOLID", "TRACE", "3DFACE", "MESH", "WIPEOUT", "MPOLYGON", "IMAGE"}  # white fills are often masks
+
+
+def _luminance(colour):
+    """Relative luminance (0 black .. 1 white) of '#RRGGBB[AA]'."""
+    lin = [(c / 255 / 12.92 if c <= 10.2 else ((c / 255 + 0.055) / 1.055) ** 2.4) for c in (int(colour[i:i + 2], 16) for i in (1, 3, 5))]
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+
+def _keep_visible(background):
+    """Property override: ezdxf only swaps colour 7, so white (ACI 255, true colour) vanishes on a white page."""
+    page, flipped = ("#ffffff", "#000000") if background == "white" else ("#000000", "#ffffff")
+
+    def fix(entity, props):
+        if entity.dxftype() in FILLS:  # a white fill hides what is under it on purpose, so it must stay white
+            return
+        hi, lo = sorted((_luminance(props.color), _luminance(page)), reverse=True)
+        if (hi + 0.05) / (lo + 0.05) < CONTRAST_MIN:
+            props.color = flipped + props.color[7:]  # keep the alpha channel
+    return fix
+
+
 def _draw(backend, doc, background, layout_name, show, hide, monochrome):
     """Draw into `backend`; returns the page and its exact size in mm."""
     lay = pick_layout(doc, layout_name)
@@ -64,7 +87,10 @@ def _draw(backend, doc, background, layout_name, show, hide, monochrome):
     ctx = RenderContext(doc)
     if show or hide:
         ctx.set_layer_properties_override(_layer_filter(show, hide))
-    Frontend(ctx, backend, config=cfg).draw_layout(lay)
+    frontend = Frontend(ctx, backend, config=cfg)
+    if background != "transparent" and not monochrome:  # a transparent page has no known colour to clash with
+        frontend.push_property_override_function(_keep_visible(background))
+    frontend.draw_layout(lay)
     if not backend.player().bbox().has_data:  # e.g. viewports that look at empty space
         raise ValueError(f"layout {lay.name!r} has nothing visible to draw")
     if not lay.is_modelspace:

@@ -120,11 +120,28 @@ def _white_square_doc():
     return doc
 
 
-def test_monochrome_makes_white_shapes_visible_on_a_white_page():
+def test_white_shapes_stay_visible_on_a_white_page():
     doc = _white_square_doc()
     dark = lambda rgb: max(rgb) < 60
-    assert _count(to_raster(doc, width=300), dark) == 0
-    assert _count(to_raster(doc, width=300, monochrome=True), dark) > 500  # the square and the circle, in black
+    assert _count(to_raster(doc, width=300), dark) > 500  # the square is flipped to black, no option needed
+    clear = Image.open(io.BytesIO(to_raster(doc, width=300, background="transparent"))).convert("RGBA")
+    raw = clear.tobytes()
+    assert not any(raw[i + 3] > 200 and max(raw[i:i + 3]) < 60 for i in range(0, len(raw), 4))  # no page colour to clash with, so untouched
+    assert _count(to_raster(doc, width=300, monochrome=True), dark) > 500
+
+
+def test_black_shapes_stay_visible_on_a_black_page():
+    doc = ezdxf.new()
+    doc.modelspace().add_lwpolyline([(0, 0), (40, 0), (40, 40), (0, 40)], close=True, dxfattribs={"true_color": 0x000000, "lineweight": 50})
+    assert _count(to_raster(doc, width=300, background="black"), lambda rgb: min(rgb) > 200) > 500
+
+
+def test_light_but_visible_colours_are_not_touched():
+    doc = ezdxf.new()
+    doc.modelspace().add_lwpolyline([(0, 0), (40, 0), (40, 40), (0, 40)], close=True, dxfattribs={"color": 2, "lineweight": 50})  # yellow
+    png = to_raster(doc, width=300)
+    assert _count(png, lambda rgb: rgb[2] < 120 and rgb[0] > 200) > 500  # still yellow
+    assert _count(png, lambda rgb: max(rgb) < 60) == 0
 
 
 def test_monochrome_is_white_on_a_black_page_and_has_no_colour():
@@ -137,3 +154,20 @@ def test_monochrome_is_white_on_a_black_page_and_has_no_colour():
 def test_monochrome_svg_has_no_red():
     assert "#ff0000" not in to_svg(_white_square_doc(), monochrome=True).lower()
     assert "#ff0000" in to_svg(_white_square_doc()).lower()
+
+
+def test_white_fills_stay_white_so_masks_keep_working():
+    doc = ezdxf.new()
+    msp = doc.modelspace()
+    msp.add_line((-10, 20), (50, 20), dxfattribs={"lineweight": 100})  # a black line ...
+    hatch = msp.add_hatch()  # ... hidden in the middle by a white mask, a common CAD habit
+    hatch.dxf.true_color = 0xFFFFFF
+    hatch.paths.add_polyline_path([(10, 10), (30, 10), (30, 30), (10, 30)], is_closed=True)
+    msp.add_circle((40, 38), 2, dxfattribs={"true_color": 0xFFFFFF, "lineweight": 50})  # a white outline: rescued
+    im = Image.open(io.BytesIO(to_raster(doc, width=610))).convert("L")  # drawing is 60 x 30 plus 0.6 padding each side
+    s = im.width / 61.2
+    col = lambda x: int((x + 10 + 0.6) * s)
+    dark_rows = lambda x, y0, y1: [y for y in range(int((40 - y1 + 0.6) * s), int((40 - y0 + 0.6) * s)) if im.getpixel((col(x), y)) < 60]
+    assert dark_rows(0, 15, 25)  # the line outside the mask
+    assert not dark_rows(20, 10, 30)  # the mask still hides it
+    assert dark_rows(40, 30, 40)  # the white circle outline became visible
