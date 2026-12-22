@@ -8,6 +8,8 @@ from ezdxf import recover
 from ezdxf.addons import odafc
 from ezdxf.lldxf.validator import dwg_version
 
+from .region import explode_regions
+
 
 def decode_byte_escapes(raw):
     """Turn \\U+00XX (XX >= 80) in DXF bytes back into the raw byte XX.
@@ -44,6 +46,12 @@ def newest_oda(root):
 
 def load(path):
     """Open a DXF (repairing damage with recover) or a DWG (converted by ODA File Converter)."""
+    doc = _read(path)
+    explode_regions(doc, path)  # REGION shapes (ACIS) are not drawn by ezdxf, so turn them into lines and arcs
+    return doc
+
+
+def _read(path):
     path = Path(path)
     ext = path.suffix.lower()
     if ext == ".dxf":

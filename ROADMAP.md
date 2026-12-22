@@ -23,6 +23,7 @@ Each item is meant to be one small commit.
 - [x] `--layout`, `--list-layouts`
 - [x] `--layers` / `--hide-layers`, `--list-layers`
 - [x] `--monochrome` (print style: one colour, for white-on-white shapes and plotting); also a checkbox in the window
+- [x] Draw ACIS REGION shapes (profile outlines) as lines and arcs; ezdxf skips them
 - [x] Test and fix against real sample files (fonts and Greek text; see notes below)
 
 ## Phase 3.5: CLI cleanup (before the GUI)
@@ -42,3 +43,4 @@ Each item is meant to be one small commit.
 - Bold and italic variants from `\f` font codes in MTEXT render in the regular weight (ezdxf matches the "Regular" style first).
 - SHX fonts are approximated by ezdxf's built-in shapes; text in an unknown TrueType font falls back to DejaVu Sans and may be spaced a little unevenly.
 - Paper layouts whose viewports show no model content (as in some exported DXF sheets) are reported as having nothing to draw.
+- Other ACIS solids (3DSOLID, BODY, SURFACE) are still not drawn. A REGION edge that is a spline is drawn as a straight chord, with a warning.
