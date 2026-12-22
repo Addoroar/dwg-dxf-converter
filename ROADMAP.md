@@ -37,7 +37,7 @@ Each item is meant to be one small commit.
 
 ## Phase 5: Distribution
 - [x] README (install, ODA setup, usage)
-- [ ] Windows exe build
+- [x] Windows exe build (PyInstaller, built and checked on Windows)
 
 ## Known limitations
 - Bold and italic variants from `\f` font codes in MTEXT render in the regular weight (ezdxf matches the "Regular" style first).

@@ -171,3 +171,7 @@ def test_failed_files_are_listed_in_a_dialog(win, sample_dxf, monkeypatch):
 
 def test_window_title(win):
     assert win.windowTitle() == "CAD drawings Converter"
+
+
+def test_window_has_icon(win):
+    assert not win.windowIcon().isNull()

@@ -96,6 +96,8 @@ pytest
 
 The window tests run without a display. The test that builds a real DWG skips itself when ODA is not installed.
 
+To build the Windows programs, run `packaging\build.ps1` in PowerShell with the venv active. It uses PyInstaller and leaves `dist\dwgconv\` holding `dwgconv.exe` (command line) and `dwgconv-gui.exe` (window). The folder is about 400 MB and needs no Python. ODA File Converter still has to be installed on the machine that converts DWG files.
+
 The code is in `src/dwgconv/`: `load.py` reads DXF and DWG, `region.py` rebuilds REGION shapes, `render.py` draws to SVG, PNG and JPG, `batch.py` finds the inputs and converts them in parallel, `cli.py` and `gui.py` are the two front ends, and `fonts.py` holds the font stand-ins. `ROADMAP.md` lists what is done and what is planned.
 
 ## License

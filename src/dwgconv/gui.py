@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QObject, QRunnable, Qt, QThreadPool, Signal
-from PySide6.QtGui import QColor, QPainter
+from PySide6.QtGui import QColor, QIcon, QPainter
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtSvgWidgets import QGraphicsSvgItem
 from PySide6.QtWidgets import (
@@ -136,6 +136,7 @@ class Window(QWidget):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("CAD drawings Converter")
+        self.setWindowIcon(QIcon(str(Path(__file__).with_name("icon.png"))))
         self.resize(1300, 640)
 
         self.files = QListWidget()
@@ -363,6 +364,10 @@ class Window(QWidget):
 
 
 def main():
+    if os.name == "nt" and not getattr(sys, "frozen", False):
+        # Started from Python, Windows would group the window under python.exe and hide our icon in the taskbar.
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("dwgconv.gui")
     app = QApplication(sys.argv)
     window = Window()
     window.show()

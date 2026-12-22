@@ -116,7 +116,7 @@ def test_layer_flags_and_warning(sample_dxf):
 
 
 def test_version_and_help():
-    assert main(["--version"]).stdout.strip() == "0.9.0"
+    assert main(["--version"]).stdout.strip() == "1.0.0"
     r = main(["--help"])
     assert r.exit_code == 0 and "--hide-layers" in r.stdout
 
