@@ -15,6 +15,7 @@ dev = ["pytest"]
 
 [project.scripts]
 dwgconv = "dwgconv.cli:app"
+dwgconv-gui = "dwgconv.gui:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

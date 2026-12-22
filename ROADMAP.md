@@ -29,7 +29,7 @@ Each item is meant to be one small commit.
 - [x] Switch the CLI from argparse to Typer (same flags and behaviour, easier to read)
 
 ## Phase 4: GUI (PySide6)
-- [ ] Window: add files/folder, choose format and options, convert
+- [x] Window: add files/folder, choose format and options, convert (`dwgconv-gui`)
 - [ ] Preview pane with zoom and pan
 - [ ] Background conversion with progress bar
 
