@@ -1,3 +1,5 @@
+import os
+
 import pytest
 
 pytest.importorskip("PySide6")
@@ -6,12 +8,26 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 from dwgconv.gui import Window, split  # noqa: E402
 
 
+@pytest.fixture(scope="session")
+def qapp():
+    # The application object must stay referenced: if Python drops it, PySide deletes it under live windows and a
+    # later processEvents() segfaults on a stale timer. Offscreen because the dev VM has no display, and set only
+    # while it is created, since ODA (a Qt program) fails when it inherits the variable.
+    saved = os.environ.get("QT_QPA_PLATFORM")
+    os.environ["QT_QPA_PLATFORM"] = "offscreen"
+    app = QApplication.instance() or QApplication([])
+    if saved is None:
+        del os.environ["QT_QPA_PLATFORM"]
+    else:
+        os.environ["QT_QPA_PLATFORM"] = saved
+    return app
+
+
 @pytest.fixture
-def win(monkeypatch):
-    # offscreen because the dev VM has no display; scoped here since ODA (a Qt app) inherits the env
-    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
-    QApplication.instance() or QApplication([])
-    return Window()
+def win(qapp):
+    window = Window()
+    yield window
+    window.close()  # waits for the worker threads, so none outlives its window
 
 
 def test_split():

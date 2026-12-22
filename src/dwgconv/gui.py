@@ -30,8 +30,9 @@ class Preview(QGraphicsView):
     """Shows one SVG; wheel zooms under the mouse, drag pans, double-click fits the window."""
 
     def __init__(self):
-        self.graphics = QGraphicsScene()  # the view does not own its scene
+        self.graphics = QGraphicsScene()
         super().__init__(self.graphics)
+        self.graphics.setParent(self)  # the view does not own its scene; as a child, Qt deletes it after the view
         self.setDragMode(QGraphicsView.ScrollHandDrag)
         self.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
         self.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
@@ -50,7 +51,7 @@ class Preview(QGraphicsView):
 
     def show_svg(self, svg):
         self.graphics.clear()
-        self.renderer = QSvgRenderer(QByteArray(svg))
+        self.renderer = QSvgRenderer(QByteArray(svg), self)  # parented: must outlive the item that shares it
         self.item = QGraphicsSvgItem()
         self.item.setSharedRenderer(self.renderer)
         self.graphics.addItem(self.item)
