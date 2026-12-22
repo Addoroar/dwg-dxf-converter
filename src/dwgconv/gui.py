@@ -9,11 +9,11 @@ from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtSvgWidgets import QGraphicsSvgItem
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QGraphicsScene, QGraphicsView, QGroupBox,
-    QHBoxLayout, QLabel, QLineEdit, QListWidget, QMessageBox, QPushButton, QSpinBox, QVBoxLayout,
-    QWidget,
+    QHBoxLayout, QLabel, QLineEdit, QListWidget, QMessageBox, QProgressBar, QPushButton, QSpinBox,
+    QVBoxLayout, QWidget,
 )
 
-from .batch import FORMATS, INPUT_EXTS, expand, plan_jobs, run
+from .batch import FORMATS, INPUT_EXTS, expand, plan_jobs, run as run_batch
 from .load import load
 from .render import to_svg
 
@@ -107,6 +107,31 @@ class PreviewJob(QRunnable):
             self.signals.done.emit(self.serial, None, str(e))
 
 
+class ConvertSignals(QObject):
+    progress = Signal(str, str)  # source file, error text ("" when it worked)
+    done = Signal(str)  # "" or the reason the whole batch crashed
+
+
+class ConvertJob(QRunnable):
+    """Runs batch.run() off the UI thread; it is a generator, so each finished file is reported as it comes."""
+
+    def __init__(self, todo, fmt, workers, opts, signals):
+        super().__init__()
+        self.setAutoDelete(False)  # the window reads .cancelled after the run
+        self.args = (todo, fmt, workers, opts)
+        self.signals = signals
+        self.cancelled = False
+
+    def run(self):
+        crash = ""
+        try:
+            for src, _out, err in run_batch(*self.args, lambda: self.cancelled):
+                self.signals.progress.emit(str(src), err or "")
+        except Exception as e:
+            crash = str(e) or type(e).__name__
+        self.signals.done.emit(crash)
+
+
 class Window(QWidget):
     def __init__(self):
         super().__init__()
@@ -176,7 +201,10 @@ class Window(QWidget):
 
         self.convert_btn = QPushButton("Convert")
         self.convert_btn.setDefault(True)
-        self.convert_btn.clicked.connect(self.convert)
+        self.convert_btn.clicked.connect(self.toggle_convert)
+        self.progress = QProgressBar()
+        self.progress.setRange(0, 1)
+        self.progress.setValue(0)
         self.status = QLabel("Add some drawings to start.")
         self.status.setWordWrap(True)
         right = QVBoxLayout()
@@ -184,7 +212,16 @@ class Window(QWidget):
             right.addWidget(w)
         right.addStretch()
         right.addWidget(self.status)
+        right.addWidget(self.progress)
         right.addWidget(self.convert_btn)
+        self.locked = [self.files, add, folder, remove, clear, output, content, where]  # frozen while converting
+        self.convert_pool = QThreadPool()
+        self.convert_pool.setMaxThreadCount(1)
+        self.convert_signals = ConvertSignals()
+        self.convert_signals.progress.connect(self.on_progress)
+        self.convert_signals.done.connect(self.on_done)
+        self.job = None  # the last job is kept after it ends: the pool thread may still be leaving it
+        self.running = False
 
         self.preview = Preview()
         self.pool = QThreadPool()
@@ -271,21 +308,58 @@ class Window(QWidget):
             QMessageBox.warning(self, "dwgconv", str(e))
             return
         opts = {"width": self.width.value(), "dpi": None, **self.options()}
-        self.convert_btn.setEnabled(False)
-        errors = []
-        done = 0
-        # shortcut: runs on the UI thread and only pumps events between files, so a single huge
-        # drawing freezes the window; step 15 moves this to a background thread with a progress bar.
-        for src, out, err in run(todo, fmt, self.jobs.value(), opts):
-            done += 1
-            if err:
-                errors.append(f"{src.name}: {err}")
-            self.status.setText(f"Converted {done} of {len(todo)}…")
-            QApplication.processEvents()
+        self.errors, self.finished, self.total = [], 0, len(todo)
+        self.progress.setRange(0, self.total)
+        self.progress.setValue(0)
+        self.set_busy(True)
+        self.status.setText(f"Converting {self.total} file(s)…")
+        self.convert_pool.waitForDone()  # the previous job has left the pool before it is replaced
+        self.job = ConvertJob(todo, fmt, self.jobs.value(), opts, self.convert_signals)
+        self.convert_pool.start(self.job)
+
+    def toggle_convert(self):
+        if not self.running:
+            self.convert()
+        else:  # the button reads "Cancel" while a batch runs
+            self.job.cancelled = True
+            self.convert_btn.setEnabled(False)
+            self.convert_btn.setText("Cancelling…")
+            self.status.setText("Cancelling: finishing the files already started…")
+
+    def set_busy(self, busy):
+        self.running = busy
+        for w in self.locked:
+            w.setEnabled(not busy)
         self.convert_btn.setEnabled(True)
-        self.status.setText(f"{done - len(errors)} converted, {len(errors)} failed.")
-        if errors:
-            QMessageBox.warning(self, "dwgconv", "\n".join(errors))
+        self.convert_btn.setText("Cancel" if busy else "Convert")
+
+    def on_progress(self, src, error):
+        self.finished += 1
+        if error:
+            self.errors.append(f"{Path(src).name}: {error}")
+        self.progress.setValue(self.finished)
+        if not self.job.cancelled:
+            self.status.setText(f"Converted {self.finished} of {self.total}…")
+
+    def on_done(self, crash):
+        cancelled = self.job.cancelled
+        self.set_busy(False)
+        ok = self.finished - len(self.errors)
+        if crash:
+            self.status.setText(f"Stopped: {crash}")
+        elif cancelled:
+            self.status.setText(f"Cancelled after {self.finished} of {self.total}: {ok} converted, {len(self.errors)} failed.")
+        else:
+            self.status.setText(f"{ok} converted, {len(self.errors)} failed.")
+        if self.errors or crash:
+            QMessageBox.warning(self, "dwgconv", "\n".join(self.errors + ([crash] if crash else [])))
+
+    def closeEvent(self, event):
+        if self.running:
+            self.job.cancelled = True
+        self.convert_pool.waitForDone()  # no thread may still run when Qt shuts down
+        self.pool.waitForDone()
+        super().closeEvent(event)
 
 
 def main():

@@ -33,7 +33,7 @@ Each item is meant to be one small commit.
 ## Phase 4: GUI (PySide6)
 - [x] Window: add files/folder, choose format and options, convert (`dwgconv-gui`)
 - [x] Preview pane with zoom and pan (SVG, rendered on a worker thread)
-- [ ] Background conversion with progress bar
+- [x] Background conversion with progress bar and Cancel
 
 ## Phase 5: Distribution
 - [ ] README (install, ODA setup, usage)

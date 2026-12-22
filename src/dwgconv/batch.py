@@ -49,16 +49,24 @@ def convert(path, fmt, out, opts):
         return str(e)
 
 
-def run(jobs, fmt, workers, opts):
-    """Convert (src, out) pairs; yields (src, out, error) as each finishes."""
+def run(jobs, fmt, workers, opts, cancelled=lambda: False):
+    """Convert (src, out) pairs; yields (src, out, error) as each finishes.
+
+    Once cancelled() is true no new file is started; files already running still finish, but are not yielded.
+    """
     if workers == 1 or len(jobs) == 1:
         for src, out in jobs:
+            if cancelled():
+                return
             yield src, out, convert(src, fmt, out, opts)
         return
     # workers are recycled every 20 files so memory held by the renderer cannot pile up
     with ProcessPoolExecutor(workers, max_tasks_per_child=20) as pool:
         futures = {pool.submit(convert, src, fmt, out, opts): (src, out) for src, out in jobs}
         for fut in as_completed(futures):
+            if cancelled():
+                pool.shutdown(wait=False, cancel_futures=True)  # drops the queue; leaving the block waits for running files
+                return
             src, out = futures[fut]
             try:
                 yield src, out, fut.result()

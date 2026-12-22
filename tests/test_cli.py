@@ -131,3 +131,15 @@ def test_monochrome_flag_removes_the_colours(sample_dxf):
     out = sample_dxf.with_suffix(".png")
     assert main([str(sample_dxf), "-w", "300"]).exit_code == 0 and coloured(out) > 0
     assert main([str(sample_dxf), "-w", "300", "--monochrome"]).exit_code == 0 and coloured(out) == 0
+
+
+def test_run_stops_when_cancelled(sample_dxf, tmp_path):
+    from dwgconv.batch import run
+
+    opts = {"width": 100, "dpi": None, "background": "white", "monochrome": False, "layout": None, "layers": None, "hide_layers": None}
+    jobs = [(sample_dxf, tmp_path / f"o{i}.png") for i in range(6)]
+    for workers in (1, 2):  # in-process and process pool
+        seen = []
+        for result in run(jobs, "png", workers, opts, cancelled=lambda: len(seen) >= 1):
+            seen.append(result)
+        assert len(seen) == 1 and seen[0][2] is None

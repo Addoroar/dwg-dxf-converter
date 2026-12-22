@@ -46,6 +46,7 @@ def test_convert_writes_next_to_input(win, sample_dxf):
     win.jobs.setValue(1)
     win.format.setCurrentText("SVG")
     win.convert()
+    settle(win)
     assert sample_dxf.with_suffix(".svg").exists()
     assert win.status.text() == "1 converted, 0 failed."
 
@@ -56,6 +57,7 @@ def test_convert_into_chosen_folder_with_width(win, sample_dxf, tmp_path):
     win.width.setValue(300)
     win.out_dir.setText(str(tmp_path / "out"))
     win.convert()
+    settle(win)
     from PIL import Image
     assert max(Image.open(tmp_path / "out" / "sample.png").size) == 300
 
@@ -69,6 +71,7 @@ def test_jpg_cannot_be_transparent(win):
 
 def settle(win):
     win.pool.waitForDone()
+    win.convert_pool.waitForDone()
     QApplication.processEvents()  # delivers the worker's queued signal
 
 
@@ -114,3 +117,53 @@ def test_monochrome_checkbox_reaches_the_options(win):
     assert win.options()["monochrome"] is False
     win.monochrome.setChecked(True)
     assert win.options()["monochrome"] is True
+
+
+def test_progress_bar_fills_and_controls_come_back(win, sample_dxf, tmp_path):
+    for i in range(3):
+        (tmp_path / f"copy{i}.dxf").write_bytes(sample_dxf.read_bytes())
+    win.add_paths([tmp_path])
+    win.jobs.setValue(1)
+    win.format.setCurrentText("SVG")
+    win.convert()
+    assert win.convert_btn.text() == "Cancel" and not win.files.isEnabled()  # frozen while it runs
+    settle(win)
+    assert win.progress.maximum() == win.progress.value() == 4
+    assert win.status.text() == "4 converted, 0 failed."
+    assert win.convert_btn.text() == "Convert" and win.files.isEnabled() and not win.running
+
+
+def test_cancel_stops_the_batch_and_restores_the_window(win, sample_dxf, monkeypatch):
+    import time
+
+    def one_then_wait(todo, fmt, workers, opts, cancelled):
+        yield todo[0][0], todo[0][1], None  # the first file finishes, then the job waits to be cancelled
+        while not cancelled():
+            time.sleep(0.01)
+
+    monkeypatch.setattr("dwgconv.gui.run_batch", one_then_wait)
+    win.add_paths([sample_dxf, sample_dxf.parent / "other.dxf"])
+    win.convert()
+    deadline = time.time() + 5
+    while win.progress.value() < 1 and time.time() < deadline:
+        QApplication.processEvents()
+        time.sleep(0.01)
+    assert win.progress.value() == 1
+    win.convert_btn.click()  # Cancel
+    assert win.convert_btn.text() == "Cancelling…" and not win.convert_btn.isEnabled()
+    settle(win)
+    assert win.status.text().startswith("Cancelled after 1 of 2")
+    assert win.convert_btn.text() == "Convert" and win.convert_btn.isEnabled() and win.files.isEnabled()
+
+
+def test_failed_files_are_listed_in_a_dialog(win, sample_dxf, monkeypatch):
+    shown = []
+    monkeypatch.setattr("dwgconv.gui.QMessageBox.warning", lambda parent, title, text: shown.append(text))
+    broken = sample_dxf.parent / "broken.dwg"
+    broken.write_bytes(b"not a drawing")
+    win.add_paths([sample_dxf, broken])
+    win.jobs.setValue(1)
+    win.convert()
+    settle(win)
+    assert win.status.text() == "1 converted, 1 failed."
+    assert len(shown) == 1 and shown[0].startswith("broken.dwg:")
